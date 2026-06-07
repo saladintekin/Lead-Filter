@@ -5,16 +5,21 @@ Filter and rank agents from an Apify Zillow agent scraper export
 (memo23/zillow-agents-leads-scraper-ppe) into a ranked cold-call list.
 
 Usage:
-    python filter_agents.py <input.csv>
+    python filter_agents.py <input.csv | input.json>
 
 Writes `call_list_ranked.csv` next to the input file and prints a summary.
 
-The export is heavily flattened (nested JSON -> dotted/slashed columns,
-~1700 columns). We read the header and pull only the EXACT columns we
-need by name; we never assume positions or the full schema.
+Accepts either format from the scraper:
+  * CSV  — already flattened to dotted/slashed columns (~1700 of them).
+  * JSON — the native nested Apify dataset (a JSON array, or JSON Lines).
+Nested JSON records are flattened to the SAME `parent/child` /
+`parent/0/child` keys the CSV uses, so all downstream logic is identical.
+We only ever pull the EXACT columns we need by name; we never assume
+positions or the full schema.
 """
 
 import csv
+import json
 import os
 import sys
 
@@ -82,8 +87,15 @@ def to_number(value):
 
 
 def get(row, column):
-    """Fetch a column value as a stripped string; '' if column is absent."""
-    return (row.get(column) or "").strip()
+    """Fetch a column value as a stripped string; '' if column is absent.
+
+    Tolerates non-string values (JSON ints/floats/bools) by coercing to str,
+    so the same accessor works for CSV rows and flattened JSON records.
+    """
+    value = row.get(column)
+    if value is None:
+        return ""
+    return str(value).strip()
 
 
 def categorize(row):
@@ -162,9 +174,70 @@ def _section_lines(row, section_index, cap=50):
     return ", ".join(out)
 
 
+def flatten(obj, prefix="", out=None):
+    """Flatten a nested JSON record into the scraper's dotted/slashed keys.
+
+    Mirrors the CSV export's convention: nested dict -> 'parent/child',
+    list element -> 'parent/0', 'parent/1'. Leaves only scalar leaves so
+    every column constant defined above resolves the same as in the CSV.
+    """
+    if out is None:
+        out = {}
+    if isinstance(obj, dict):
+        for key, val in obj.items():
+            flatten(val, prefix + str(key) + "/", out)
+    elif isinstance(obj, list):
+        for i, val in enumerate(obj):
+            flatten(val, prefix + str(i) + "/", out)
+    else:
+        # scalar leaf: prefix ends with '/', drop it for the column name
+        out[prefix[:-1]] = obj
+    return out
+
+
+def _load_json_records(path):
+    """Yield record dicts from a JSON array, an object, or JSON Lines."""
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read()
+    text_stripped = text.lstrip()
+    if text_stripped.startswith("["):
+        data = json.loads(text)
+    elif text_stripped.startswith("{"):
+        # could be a single object, or {"items": [...]} style wrapper, or JSONL
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict):
+                data = data.get("items", data) if "items" in data else [data]
+        except json.JSONDecodeError:
+            data = [json.loads(line) for line in text.splitlines() if line.strip()]
+    else:
+        data = []
+    for record in data:
+        if isinstance(record, dict):
+            yield record
+
+
+def read_rows(path):
+    """Yield row dicts (flattened) from either a CSV or a JSON/JSONL export."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".json", ".jsonl", ".ndjson"):
+        for record in _load_json_records(path):
+            yield flatten(record)
+    else:
+        # csv field size can be large on these wide exports; raise the limit.
+        try:
+            csv.field_size_limit(sys.maxsize)
+        except OverflowError:
+            csv.field_size_limit(2 ** 31 - 1)
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                yield row
+
+
 def main():
     if len(sys.argv) != 2:
-        print("Usage: python filter_agents.py <input.csv>", file=sys.stderr)
+        print("Usage: python filter_agents.py <input.csv | input.json>",
+              file=sys.stderr)
         sys.exit(1)
 
     input_path = sys.argv[1]
@@ -183,37 +256,28 @@ def main():
     deduped = {}
     duplicates_collapsed = 0
 
-    # csv field size can be large on these wide exports; raise the limit.
-    try:
-        csv.field_size_limit(sys.maxsize)
-    except OverflowError:
-        csv.field_size_limit(2**31 - 1)
+    # ---- PASS 1: hard filters + dedupe (works on CSV rows or flattened JSON) ----
+    for row in read_rows(input_path):
+        total_in += 1
 
-    with open(input_path, newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
+        cell = get(row, COL_CELL)
+        if not cell:
+            dropped_no_phone += 1
+            continue
 
-        # ---- PASS 1: hard filters + dedupe ----
-        for row in reader:
-            total_in += 1
+        url = get(row, COL_URL)
+        key = url if url else "name::" + get(row, COL_NAME)
 
-            cell = get(row, COL_CELL)
-            if not cell:
-                dropped_no_phone += 1
-                continue
+        total_sales = to_number(row.get(COL_TOTAL_SALES))
 
-            url = get(row, COL_URL)
-            key = url if url else "name::" + get(row, COL_NAME)
-
-            total_sales = to_number(row.get(COL_TOTAL_SALES))
-
-            existing = deduped.get(key)
-            if existing is None:
+        existing = deduped.get(key)
+        if existing is None:
+            deduped[key] = row
+        else:
+            duplicates_collapsed += 1
+            # keep the row with the higher totalSales
+            if total_sales > to_number(existing.get(COL_TOTAL_SALES)):
                 deduped[key] = row
-            else:
-                duplicates_collapsed += 1
-                # keep the row with the higher totalSales
-                if total_sales > to_number(existing.get(COL_TOTAL_SALES)):
-                    deduped[key] = row
 
     # ---- PASS 2: score, floor, rank ----
     scored = []

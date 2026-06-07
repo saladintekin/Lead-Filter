@@ -1,0 +1,87 @@
+[
+  {
+    "name": "Alice Solo",
+    "url": "https://z.com/alice",
+    "email": "a@x.com",
+    "phoneNumbers": {
+      "cell": "555-0101",
+      "business": "555-9101"
+    },
+    "salesStats": {
+      "salesLastTwelveMonths": 40,
+      "totalSales": 300,
+      "priceRange": "$120K-$900K"
+    },
+    "forSaleListings": {
+      "listing_count": 12
+    },
+    "businessName": "Acme Realty",
+    "reviewsSummary": {
+      "average": 4.8,
+      "count": 31
+    },
+    "serviceAreas": [
+      {
+        "text": "Portland, OR"
+      },
+      {
+        "text": "Beaverton, OR"
+      }
+    ],
+    "professionalInformation": [
+      {
+        "term": "Broker address",
+        "lines": [
+          "Acme Realty",
+          "1 Main St",
+          "Portland, OR"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Bravo Team",
+    "url": "https://z.com/bravo",
+    "email": "b@x.com",
+    "phoneNumbers": {
+      "cell": "555-0102"
+    },
+    "salesStats": {
+      "salesLastTwelveMonths": 120,
+      "totalSales": 2000,
+      "teamDisclaimer": "Sales numbers represent all team members"
+    },
+    "forSaleListings": {
+      "listing_count": 30
+    },
+    "teamDisplayInformation": {
+      "teamLeadInfo": {
+        "children": [
+          {
+            "name": "Jr Member"
+          }
+        ]
+      }
+    },
+    "reviewsSummary": {
+      "average": 5,
+      "count": 210
+    },
+    "serviceAreas": [
+      {
+        "text": "Seattle, WA"
+      }
+    ]
+  },
+  {
+    "name": "Dave NoPhone",
+    "url": "https://z.com/dave",
+    "phoneNumbers": {
+      "business": "555-0000"
+    },
+    "salesStats": {
+      "salesLastTwelveMonths": 99,
+      "totalSales": 999
+    }
+  }
+]
