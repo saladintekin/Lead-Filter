@@ -1,2 +1,6 @@
 call_list_ranked.csv
 __pycache__/
+# real exports / generated lead data — never commit PII
+zillow_export.csv
+dataset_*.csv
+*_export.csv
