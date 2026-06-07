@@ -45,6 +45,20 @@ COL_TEAM_DISCLAIMER = "salesStats/teamDisclaimer"
 COL_TEAM_LEAD = "teamDisplayInformation/teamLeadInfo/children/0/name"
 COL_URL = "url"
 
+# Extra context columns to carry through to the call list.
+COL_BUSINESS_PHONE = "phoneNumbers/business"
+COL_BUSINESS_NAME = "businessName"
+COL_BUSINESS_NAME_ALT = "professional/businessName"   # fallback if blank
+COL_PRICE_RANGE = "salesStats/priceRange"             # e.g. "$28K-$2.7M" (combined)
+COL_REVIEW_AVG = "reviewsSummary/average"             # star rating
+COL_REVIEW_COUNT = "reviewsSummary/count"             # number of reviews
+
+# Nested array column templates (flattened by the scraper). We collapse each
+# array into one readable cell instead of exploding hundreds of columns.
+SERVICE_AREA_TEXT_TMPL = "serviceAreas/%d/text"
+PROF_INFO_TERM_TMPL = "professionalInformation/%d/term"
+PROF_INFO_LINE_TMPL = "professionalInformation/%d/lines/%d"
+
 
 def to_number(value):
     """Parse a numeric field safely. Blank/missing/non-numeric -> 0.
@@ -79,6 +93,73 @@ def categorize(row):
     if get(row, COL_TEAM_DISCLAIMER):
         return "on_team"
     return "solo"
+
+
+def business_name(row):
+    """Prefer top-level businessName, fall back to professional/businessName."""
+    return get(row, COL_BUSINESS_NAME) or get(row, COL_BUSINESS_NAME_ALT)
+
+
+def split_price_range(row):
+    """The export stores one combined string like '$28K-$2.7M'. Split into
+    (min, max). If there's no separator, put the whole value in min."""
+    raw = get(row, COL_PRICE_RANGE)
+    if not raw:
+        return "", ""
+    if "-" in raw:
+        low, high = raw.split("-", 1)
+        return low.strip(), high.strip()
+    return raw, ""
+
+
+def join_indexed(row, template, sep="; ", cap=500):
+    """Collapse a flattened array (e.g. serviceAreas/N/text) into one cell.
+    Walks indices while the column exists in the header; skips blanks."""
+    values = []
+    i = 0
+    while i < cap:
+        key = template % i
+        if key not in row:
+            break
+        val = (row.get(key) or "").strip()
+        if val:
+            values.append(val)
+        i += 1
+    return sep.join(values)
+
+
+def collect_professional_information(row, cap=100):
+    """Collapse professionalInformation sections (each a 'term' plus 'lines')
+    into one readable cell: 'Broker address: ..., ... | Member since: ...'."""
+    sections = []
+    i = 0
+    while i < cap:
+        term_key = PROF_INFO_TERM_TMPL % i
+        if term_key not in row:
+            break
+        term = (row.get(term_key) or "").strip()
+        lines = _section_lines(row, i)
+        if term and lines:
+            sections.append(f"{term}: {lines}")
+        elif lines:
+            sections.append(lines)
+        i += 1
+    return " | ".join(sections)
+
+
+def _section_lines(row, section_index, cap=50):
+    """Join non-empty 'lines' under one professionalInformation section."""
+    out = []
+    j = 0
+    while j < cap:
+        key = PROF_INFO_LINE_TMPL % (section_index, j)
+        if key not in row:
+            break
+        val = (row.get(key) or "").strip()
+        if val:
+            out.append(val)
+        j += 1
+    return ", ".join(out)
 
 
 def main():
@@ -148,24 +229,39 @@ def main():
         if score < SCORE_FLOOR:
             continue
 
+        price_min, price_max = split_price_range(row)
         scored.append({
             "score": round(score, 2),
             "category": categorize(row),
             "name": get(row, COL_NAME),
             "cell": get(row, COL_CELL),
+            "business_phone": get(row, COL_BUSINESS_PHONE),
             "email": get(row, COL_EMAIL),
-            "sales_last_12mo": sales_12mo,
-            "active_listings": listings,
-            "total_sales": total_sales,
             "url": get(row, COL_URL),
+            "sales_last_12mo": sales_12mo,
+            "total_sales": total_sales,
+            "active_listings": listings,
+            "team_disclaimer": get(row, COL_TEAM_DISCLAIMER),
+            "business_name": business_name(row),
+            "price_range_min": price_min,
+            "price_range_max": price_max,
+            "review_rating": get(row, COL_REVIEW_AVG),
+            "review_count": get(row, COL_REVIEW_COUNT),
+            "service_areas": join_indexed(row, SERVICE_AREA_TEXT_TMPL),
+            "professional_information": collect_professional_information(row),
         })
 
     # highest score first
     scored.sort(key=lambda a: a["score"], reverse=True)
 
     # ---- write output ----
-    out_columns = ["rank", "score", "category", "name", "cell", "email",
-                   "sales_last_12mo", "active_listings", "total_sales", "url"]
+    out_columns = ["rank", "score", "category", "name",
+                   "cell", "business_phone", "email", "url",
+                   "sales_last_12mo", "total_sales", "active_listings",
+                   "team_disclaimer", "business_name",
+                   "price_range_min", "price_range_max",
+                   "review_rating", "review_count",
+                   "service_areas", "professional_information"]
     with open(output_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=out_columns)
         writer.writeheader()
