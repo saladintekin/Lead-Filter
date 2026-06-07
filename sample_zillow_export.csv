@@ -1,0 +1,8 @@
+name,phoneNumbers/cell,email,salesStats/salesLastTwelveMonths,salesStats/totalSales,forSaleListings/listing_count,salesStats/teamDisclaimer,teamDisplayInformation/teamLeadInfo/children/0/name,url,extra/filler/0/a,extra/filler/0/b
+Alice Solo,555-0101,a@x.com,40,300,12,,,https://z.com/alice,x,y
+Bravo Team,555-0102,b@x.com,120,"2,000",30,,Jr Member,https://z.com/bravo,x,y
+Carol OnTeam,555-0103,c@x.com,60,$900,5,Stats include team,,https://z.com/carol,x,y
+Dave NoPhone,  ,d@x.com,99,999,9,,,https://z.com/dave,x,y
+Alice Dup Low,555-0101,a@x.com,5,50,1,,,https://z.com/alice,x,y
+Eve Tiny,555-0105,e@x.com,2,1,0,,,https://z.com/eve,x,y
+Frank Blank,555-0106,f@x.com,N/A,abc,40,,,,x,y

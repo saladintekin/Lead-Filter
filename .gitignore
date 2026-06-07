@@ -1,0 +1,13 @@
+call_list_ranked.csv
+__pycache__/
+# real exports / generated lead data — never commit PII
+zillow_export.csv
+zillow_export.json
+dataset_*.csv
+dataset_*.json
+*_export.csv
+# but DO keep the committed sample fixtures:
+!sample_zillow_export.csv
+!sample_zillow_export.json
+out_from_*.csv
+tiny.jsonl
